@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IT Project Scheduler</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📅</text></svg>"
+    />
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          sans-serif;
+        background: #f8fafc;
+      }
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+      }
+      @media (max-width: 768px) {
+        .container {
+          max-width: 100%;
+        }
+      }
+      .notification-fade {
+        animation: fadeIn 0.3s ease-in-out;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .project-card:hover {
+        transform: translateY(-2px);
+        transition: all 0.2s ease-in-out;
+      }
+      .calendar-day {
+        transition: all 0.2s ease-in-out;
+      }
+      .calendar-day:hover {
+        background-color: #e2e8f0;
+      }
+      .loading-spinner {
+        border: 3px solid #f3f3f3;
+        border-top: 3px solid #3498db;
+        border-radius: 50%;
+        width: 30px;
+        height: 30px;
+        animation: spin 1s linear infinite;
+        margin: 0 auto;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div class="text-center">
+          <div class="loading-spinner"></div>
+          <p class="mt-4 text-gray-600">Loading Project Scheduler...</p>
+        </div>
+      </div>
+    </div>
+
+    <script type="text/babel">
+      const { useState, useEffect } = React;
+
+      // Firebase Configuration
+      const firebaseConfig = {
+        // Replace with your Firebase config or use environment variables
+        apiKey: "AIzaSyCVJUkTrk3EfQc2MfNjHxRLZ5h-3qS4jeQ",
+        authDomain: "it-project-scheduler.firebaseapp.com",
+        projectId: "it-project-scheduler",
+        storageBucket: "it-project-scheduler.firebasestorage.app",
+        messagingSenderId: "931049331939",
+        appId: "1:931049331939:web:3e66024ade03c1f9a839d6",
+      };
+
+      // Initialize Firebase
+      firebase.initializeApp(firebaseConfig);
+      const db = firebase.firestore();
+
+      // Lucide React icons as SVG components
+      const Calendar = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      );
+
+      const Plus = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      );
+
+      const Briefcase = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </svg>
+      );
+
+      const User = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      );
+
+      const Clock = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12,6 12,12 16,14" />
+        </svg>
+      );
+
+      const Bell = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+      );
+
+      const AlertCircle = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      );
+
+      const Trash2 = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <polyline points="3,6 5,6 21,6" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          <line x1="10" y1="11" x2="10" y2="17" />
+          <line x1="14" y1="11" x2="14" y2="17" />
+        </svg>
+      );
+
+      const Cloud = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+        </svg>
+      );
+
+      const CloudOff = ({ size = 24, className = "" }) => (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={className}
+        >
+          <path d="M22 2L2 22" />
+          <path d="M16.72 16.72a3 3 0 0 1-4.24 0" />
+          <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+        </svg>
+      );
+
+      // Firebase Service Functions
+      const projectsService = {
+        // Get all projects
+        getAll: async () => {
+          try {
+            const snapshot = await db
+              .collection("projects")
+              .orderBy("createdAt", "desc")
+              .get();
+            return snapshot.docs.map((doc) => ({
+              id: doc.id,
+              ...doc.data(),
+            }));
+          } catch (error) {
+            console.error("Error getting projects:", error);
+            throw error;
+          }
+        },
+
+        // Add new project
+        add: async (project) => {
+          try {
+            const docRef = await db.collection("projects").add({
+              ...project,
+              createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+              updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+            });
+            return docRef.id;
+          } catch (error) {
+            console.error("Error adding project:", error);
+            throw error;
+          }
+        },
+
+        // Update project
+        update: async (id, project) => {
+          try {
+            await db
+              .collection("projects")
+              .doc(id)
+              .update({
+                ...project,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+              });
+          } catch (error) {
+            console.error("Error updating project:", error);
+            throw error;
+          }
+        },
+
+        // Delete project
+        delete: async (id) => {
+          try {
+            await db.collection("projects").doc(id).delete();
+          } catch (error) {
+            console.error("Error deleting project:", error);
+            throw error;
+          }
+        },
+
+        // Listen to real-time updates
+        onSnapshot: (callback) => {
+          return db
+            .collection("projects")
+            .orderBy("createdAt", "desc")
+            .onSnapshot((snapshot) => {
+              const projects = snapshot.docs.map((doc) => ({
+                id: doc.id,
+                ...doc.data(),
+              }));
+              callback(projects);
+            });
+        },
+      };
+
+      const ProjectScheduler = () => {
+        const [projects, setProjects] = useState([]);
+        const [selectedDate, setSelectedDate] = useState(
+          new Date().toISOString().split("T")[0]
+        );
+        const [showModal, setShowModal] = useState(false);
+        const [currentProject, setCurrentProject] = useState(null);
+        const [view, setView] = useState("calendar");
+        const [notifications, setNotifications] = useState([]);
+        const [loading, setLoading] = useState(true);
+        const [saving, setSaving] = useState(false);
+        const [connectionStatus, setConnectionStatus] = useState("online");
+
+        const projectTypes = [
+          "Website",
+          "Mobile Application",
+          "Arduino Project",
+          "IOT Project",
+        ];
+
+        // Initialize and load projects
+        useEffect(() => {
+          let unsubscribe;
+
+          const initializeApp = async () => {
+            try {
+              setLoading(true);
+              // Set up real-time listener
+              unsubscribe = projectsService.onSnapshot((projects) => {
+                setProjects(projects);
+                setLoading(false);
+                setConnectionStatus("online");
+              });
+            } catch (error) {
+              console.error("Failed to initialize app:", error);
+              setLoading(false);
+              setConnectionStatus("offline");
+
+              // Load sample data if Firebase fails
+              setProjects([
+                {
+                  id: "sample-1",
+                  name: "E-commerce Website",
+                  client: "ABC Corp",
+                  type: "Website",
+                  startDate: "2024-09-20",
+                  endDate: "2024-10-15",
+                  status: "In Progress",
+                  description:
+                    "Full e-commerce platform with payment integration",
+                },
+              ]);
+            }
+          };
+
+          initializeApp();
+
+          // Cleanup function
+          return () => {
+            if (unsubscribe) {
+              unsubscribe();
+            }
+          };
+        }, []);
+
+        // Monitor connection status
+        useEffect(() => {
+          const handleOnline = () => setConnectionStatus("online");
+          const handleOffline = () => setConnectionStatus("offline");
+
+          window.addEventListener("online", handleOnline);
+          window.addEventListener("offline", handleOffline);
+
+          return () => {
+            window.removeEventListener("online", handleOnline);
+            window.removeEventListener("offline", handleOffline);
+          };
+        }, []);
+
+        // Calculate days until deadline and get color
+        const getProjectColor = (endDate) => {
+          const today = new Date();
+          const deadline = new Date(endDate);
+          const daysUntil = Math.ceil(
+            (deadline - today) / (1000 * 60 * 60 * 24)
+          );
+
+          if (daysUntil < 0) return "bg-red-500 text-white border-red-600";
+          if (daysUntil <= 3) return "bg-red-400 text-white border-red-500";
+          if (daysUntil <= 7)
+            return "bg-orange-400 text-white border-orange-500";
+          if (daysUntil <= 14)
+            return "bg-yellow-400 text-black border-yellow-500";
+          return "bg-green-400 text-white border-green-500";
+        };
+
+        const getStatusColor = (status) => {
+          switch (status) {
+            case "Completed":
+              return "bg-green-100 text-green-800 border-green-200";
+            case "In Progress":
+              return "bg-blue-100 text-blue-800 border-blue-200";
+            case "On Hold":
+              return "bg-red-100 text-red-800 border-red-200";
+            case "Testing":
+              return "bg-purple-100 text-purple-800 border-purple-200";
+            default:
+              return "bg-gray-100 text-gray-800 border-gray-200";
+          }
+        };
+
+        // Check for upcoming deadlines and create notifications
+        useEffect(() => {
+          const checkDeadlines = () => {
+            const today = new Date();
+            const newNotifications = [];
+
+            projects.forEach((project) => {
+              const deadline = new Date(project.endDate);
+              const daysUntil = Math.ceil(
+                (deadline - today) / (1000 * 60 * 60 * 24)
+              );
+
+              if (daysUntil <= 3 && daysUntil >= 0) {
+                newNotifications.push({
+                  id: project.id,
+                  message: `${project.name} deadline in ${daysUntil} day${
+                    daysUntil !== 1 ? "s" : ""
+                  }!`,
+                  type: "warning",
+                });
+              } else if (daysUntil < 0) {
+                newNotifications.push({
+                  id: project.id,
+                  message: `${project.name} is overdue by ${Math.abs(
+                    daysUntil
+                  )} day${Math.abs(daysUntil) !== 1 ? "s" : ""}!`,
+                  type: "error",
+                });
+              }
+            });
+
+            setNotifications(newNotifications);
+          };
+
+          if (projects.length > 0) {
+            checkDeadlines();
+          }
+        }, [projects]);
+
+        // Generate calendar days
+        const generateCalendarDays = () => {
+          const date = new Date(selectedDate);
+          const year = date.getFullYear();
+          const month = date.getMonth();
+
+          const firstDay = new Date(year, month, 1);
+          const lastDay = new Date(year, month + 1, 0);
+          const startDate = new Date(firstDay);
+          startDate.setDate(startDate.getDate() - firstDay.getDay());
+
+          const days = [];
+          const current = new Date(startDate);
+
+          while (current <= lastDay || current.getDay() !== 0) {
+            days.push(new Date(current));
+            current.setDate(current.getDate() + 1);
+          }
+
+          return days;
+        };
+
+        // Get projects for specific date
+        const getProjectsForDate = (date) => {
+          const dateStr = date.toISOString().split("T")[0];
+          return projects.filter((project) => {
+            const start = new Date(project.startDate);
+            const end = new Date(project.endDate);
+            const current = new Date(dateStr);
+            return current >= start && current <= end;
+          });
+        };
+
+        const handleSaveProject = async (projectData) => {
+          try {
+            setSaving(true);
+
+            if (currentProject) {
+              // Update existing project
+              await projectsService.update(currentProject.id, projectData);
+            } else {
+              // Add new project
+              await projectsService.add(projectData);
+            }
+
+            setShowModal(false);
+            setCurrentProject(null);
+          } catch (error) {
+            console.error("Error saving project:", error);
+            alert(
+              "Failed to save project. Please check your connection and try again."
+            );
+          } finally {
+            setSaving(false);
+          }
+        };
+
+        const handleDeleteProject = async (id) => {
+          if (
+            !confirm(
+              "Are you sure you want to delete this project? This action cannot be undone."
+            )
+          ) {
+            return;
+          }
+
+          try {
+            setSaving(true);
+            await projectsService.delete(id);
+            setShowModal(false);
+            setCurrentProject(null);
+          } catch (error) {
+            console.error("Error deleting project:", error);
+            alert(
+              "Failed to delete project. Please check your connection and try again."
+            );
+          } finally {
+            setSaving(false);
+          }
+        };
+
+        const ProjectModal = () => {
+          const [formData, setFormData] = useState({
+            name: "",
+            client: "",
+            type: "Website",
+            startDate: "",
+            endDate: "",
+            status: "Planning",
+            description: "",
+          });
+
+          useEffect(() => {
+            if (currentProject) {
+              setFormData(currentProject);
+            } else {
+              setFormData({
+                name: "",
+                client: "",
+                type: "Website",
+                startDate: "",
+                endDate: "",
+                status: "Planning",
+                description: "",
+              });
+            }
+          }, [currentProject]);
+
+          return (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-lg max-w-lg w-full max-h-screen overflow-y-auto shadow-2xl">
+                <div className="p-6 border-b border-gray-200">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xl font-bold text-gray-900">
+                        {currentProject ? "Edit Project" : "Add New Project"}
+                      </h3>
+                      <p className="text-gray-600 text-sm mt-1">
+                        {currentProject
+                          ? "Update project details"
+                          : "Create a new project for your IT company"}
+                      </p>
+                    </div>
+                    {connectionStatus === "offline" && (
+                      <div className="flex items-center text-red-500 text-sm">
+                        <CloudOff size={16} className="mr-1" />
+                        Offline
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-6 space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Project Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.name}
+                      onChange={(e) =>
+                        setFormData({ ...formData, name: e.target.value })
+                      }
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Enter project name"
+                      disabled={saving}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Client Name *
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.client}
+                      onChange={(e) =>
+                        setFormData({ ...formData, client: e.target.value })
+                      }
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Enter client name"
+                      disabled={saving}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Project Type
+                    </label>
+                    <select
+                      value={formData.type}
+                      onChange={(e) =>
+                        setFormData({ ...formData, type: e.target.value })
+                      }
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      disabled={saving}
+                    >
+                      {projectTypes.map((type) => (
+                        <option key={type} value={type}>
+                          {type}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Start Date *
+                      </label>
+                      <input
+                        type="date"
+                        value={formData.startDate}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            startDate: e.target.value,
+                          })
+                        }
+                        className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        disabled={saving}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        End Date *
+                      </label>
+                      <input
+                        type="date"
+                        value={formData.endDate}
+                        onChange={(e) =>
+                          setFormData({ ...formData, endDate: e.target.value })
+                        }
+                        className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        disabled={saving}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Status
+                    </label>
+                    <select
+                      value={formData.status}
+                      onChange={(e) =>
+                        setFormData({ ...formData, status: e.target.value })
+                      }
+                      className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      disabled={saving}
+                    >
+                      <option value="Planning">Planning</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Testing">Testing</option>
+                      <option value="Completed">Completed</option>
+                      <option value="On Hold">On Hold</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Description
+                    </label>
+                    <textarea
+                      value={formData.description}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          description: e.target.value,
+                        })
+                      }
+                      className="w-full p-3 border border-gray-300 rounded-lg h-24 resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                      placeholder="Enter project description"
+                      disabled={saving}
+                    />
+                  </div>
+                </div>
+
+                <div className="p-6 border-t border-gray-200 flex justify-between bg-gray-50 rounded-b-lg">
+                  <div>
+                    {currentProject && (
+                      <button
+                        onClick={() => handleDeleteProject(currentProject.id)}
+                        className="px-4 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
+                        disabled={saving}
+                      >
+                        <Trash2 size={16} />
+                        {saving ? "Deleting..." : "Delete"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => {
+                        setShowModal(false);
+                        setCurrentProject(null);
+                      }}
+                      className="px-6 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 disabled:opacity-50 transition-colors"
+                      disabled={saving}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => handleSaveProject(formData)}
+                      className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                      disabled={
+                        !formData.name ||
+                        !formData.client ||
+                        !formData.startDate ||
+                        !formData.endDate ||
+                        saving
+                      }
+                    >
+                      {saving && (
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      )}
+                      {saving
+                        ? "Saving..."
+                        : currentProject
+                        ? "Update Project"
+                        : "Create Project"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // Loading screen
+        if (loading) {
+          return (
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+              <div className="text-center">
+                <div className="loading-spinner"></div>
+                <p className="mt-4 text-gray-600">Loading your projects...</p>
+                <p className="text-sm text-gray-500">Connecting to Firebase</p>
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="min-h-screen bg-gray-50">
+            <div className="container">
+              {/* Header */}
+              <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white">
+                <div className="p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="flex items-center gap-3">
+                        <h1 className="text-2xl md:text-3xl font-bold">
+                          IT Project Scheduler
+                        </h1>
+                        {connectionStatus === "online" ? (
+                          <div className="flex items-center text-green-300 text-sm">
+                            <Cloud size={16} className="mr-1" />
+                            <span className="hidden sm:inline">Connected</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center text-red-300 text-sm">
+                            <CloudOff size={16} className="mr-1" />
+                            <span className="hidden sm:inline">Offline</span>
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-blue-100 text-sm mt-1">
+                        Manage your projects, track deadlines, and stay
+                        organized
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm text-blue-100">
+                        Total Projects
+                      </div>
+                      <div className="text-2xl font-bold">
+                        {projects.length}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Notifications */}
+                  {notifications.length > 0 && (
+                    <div className="mt-4 space-y-2">
+                      {notifications.slice(0, 3).map((notif, idx) => (
+                        <div
+                          key={idx}
+                          className="notification-fade bg-red-500 bg-opacity-20 backdrop-blur-sm p-3 rounded-lg text-sm flex items-center gap-2 border border-red-400 border-opacity-30"
+                        >
+                          <Bell size={16} />
+                          {notif.message}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Navigation */}
+                <div className="flex bg-black bg-opacity-20">
+                  <button
+                    onClick={() => setView("calendar")}
+                    className={`flex-1 p-4 text-center flex items-center justify-center gap-2 transition-all ${
+                      view === "calendar"
+                        ? "bg-white bg-opacity-20 border-b-2 border-white"
+                        : "hover:bg-white hover:bg-opacity-10"
+                    }`}
+                  >
+                    <Calendar size={20} />
+                    Calendar View
+                  </button>
+                  <button
+                    onClick={() => setView("projects")}
+                    className={`flex-1 p-4 text-center flex items-center justify-center gap-2 transition-all ${
+                      view === "projects"
+                        ? "bg-white bg-opacity-20 border-b-2 border-white"
+                        : "hover:bg-white hover:bg-opacity-10"
+                    }`}
+                  >
+                    <Briefcase size={20} />
+                    Projects List
+                  </button>
+                </div>
+              </div>
+
+              {/* Calendar View */}
+              {view === "calendar" && (
+                <div className="p-6">
+                  {/* Month Navigation */}
+                  <div className="flex justify-between items-center mb-6 bg-white p-4 rounded-lg shadow-sm">
+                    <button
+                      onClick={() => {
+                        const date = new Date(selectedDate);
+                        date.setMonth(date.getMonth() - 1);
+                        setSelectedDate(date.toISOString().split("T")[0]);
+                      }}
+                      className="p-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                    >
+                      ←
+                    </button>
+                    <h2 className="text-xl font-bold text-gray-800">
+                      {new Date(selectedDate).toLocaleDateString("en-US", {
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </h2>
+                    <button
+                      onClick={() => {
+                        const date = new Date(selectedDate);
+                        date.setMonth(date.getMonth() + 1);
+                        setSelectedDate(date.toISOString().split("T")[0]);
+                      }}
+                      className="p-3 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                    >
+                      →
+                    </button>
+                  </div>
+
+                  {/* Calendar Grid */}
+                  <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+                    <div className="grid grid-cols-7 gap-0 bg-gray-50">
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
+                        (day) => (
+                          <div
+                            key={day}
+                            className="text-center text-sm font-semibold text-gray-700 p-4 border-r border-gray-200 last:border-r-0"
+                          >
+                            {day}
+                          </div>
+                        )
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-0">
+                      {generateCalendarDays().map((date, idx) => {
+                        const dateStr = date.toISOString().split("T")[0];
+                        const dayProjects = getProjectsForDate(date);
+                        const isCurrentMonth =
+                          date.getMonth() === new Date(selectedDate).getMonth();
+                        const isToday =
+                          dateStr === new Date().toISOString().split("T")[0];
+
+                        return (
+                          <div
+                            key={idx}
+                            className={`calendar-day min-h-32 p-2 border-r border-b border-gray-200 last:border-r-0 ${
+                              !isCurrentMonth
+                                ? "text-gray-300 bg-gray-50"
+                                : "bg-white"
+                            } ${
+                              isToday ? "ring-2 ring-blue-500 ring-inset" : ""
+                            }`}
+                          >
+                            <div
+                              className={`text-sm font-medium mb-2 ${
+                                isToday
+                                  ? "text-blue-600 font-bold"
+                                  : isCurrentMonth
+                                  ? "text-gray-900"
+                                  : "text-gray-400"
+                              }`}
+                            >
+                              {date.getDate()}
+                            </div>
+                            <div className="space-y-1">
+                              {dayProjects.slice(0, 3).map((project) => (
+                                <div
+                                  key={project.id}
+                                  onClick={() => {
+                                    setCurrentProject(project);
+                                    setShowModal(true);
+                                  }}
+                                  className={`text-xs p-2 rounded cursor-pointer transition-all hover:scale-105 ${getProjectColor(
+                                    project.endDate
+                                  )}`}
+                                  title={`${project.name} - ${project.client}`}
+                                >
+                                  <div className="font-medium truncate">
+                                    {project.name}
+                                  </div>
+                                  <div className="opacity-75 truncate">
+                                    {project.client}
+                                  </div>
+                                </div>
+                              ))}
+                              {dayProjects.length > 3 && (
+                                <div className="text-xs text-gray-500 text-center py-1">
+                                  +{dayProjects.length - 3} more
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Projects List View */}
+              {view === "projects" && (
+                <div className="p-6">
+                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                    {projects.map((project) => {
+                      const today = new Date();
+                      const deadline = new Date(project.endDate);
+                      const daysUntil = Math.ceil(
+                        (deadline - today) / (1000 * 60 * 60 * 24)
+                      );
+
+                      return (
+                        <div
+                          key={project.id}
+                          className="project-card bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden cursor-pointer"
+                          onClick={() => {
+                            setCurrentProject(project);
+                            setShowModal(true);
+                          }}
+                        >
+                          <div
+                            className={`h-2 ${getProjectColor(
+                              project.endDate
+                            )}`}
+                          ></div>
+
+                          <div className="p-6">
+                            <div className="flex justify-between items-start mb-4">
+                              <h3 className="font-bold text-lg text-gray-900 leading-tight">
+                                {project.name}
+                              </h3>
+                              <span
+                                className={`px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(
+                                  project.status
+                                )}`}
+                              >
+                                {project.status}
+                              </span>
+                            </div>
+
+                            <div className="space-y-3 text-sm text-gray-600">
+                              <div className="flex items-center gap-3">
+                                <User size={16} className="text-gray-400" />
+                                <span className="font-medium">
+                                  {project.client}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                <Briefcase
+                                  size={16}
+                                  className="text-gray-400"
+                                />
+                                <span>{project.type}</span>
+                              </div>
+
+                              <div className="flex items-center gap-3">
+                                <Clock size={16} className="text-gray-400" />
+                                <span>
+                                  {new Date(
+                                    project.startDate
+                                  ).toLocaleDateString()}{" "}
+                                  -{" "}
+                                  {new Date(
+                                    project.endDate
+                                  ).toLocaleDateString()}
+                                </span>
+                              </div>
+
+                              {daysUntil <= 14 && (
+                                <div
+                                  className={`flex items-center gap-3 ${
+                                    daysUntil < 0
+                                      ? "text-red-600"
+                                      : daysUntil <= 3
+                                      ? "text-red-500"
+                                      : daysUntil <= 7
+                                      ? "text-orange-500"
+                                      : "text-yellow-600"
+                                  }`}
+                                >
+                                  <AlertCircle size={16} />
+                                  <span className="font-medium">
+                                    {daysUntil < 0
+                                      ? `Overdue by ${Math.abs(daysUntil)} days`
+                                      : `${daysUntil} days remaining`}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                            {project.description && (
+                              <div className="mt-4 pt-4 border-t border-gray-100">
+                                <p className="text-sm text-gray-600 line-clamp-2">
+                                  {project.description}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {projects.length === 0 && (
+                      <div className="col-span-full text-center py-12">
+                        <Briefcase
+                          size={48}
+                          className="mx-auto text-gray-400 mb-4"
+                        />
+                        <h3 className="text-lg font-medium text-gray-900 mb-2">
+                          No projects yet
+                        </h3>
+                        <p className="text-gray-600 mb-4">
+                          Get started by creating your first project
+                        </p>
+                        <button
+                          onClick={() => {
+                            setCurrentProject(null);
+                            setShowModal(true);
+                          }}
+                          className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                        >
+                          Create Project
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Floating Add Button */}
+              <button
+                onClick={() => {
+                  setCurrentProject(null);
+                  setShowModal(true);
+                }}
+                className="fixed bottom-8 right-8 bg-blue-500 text-white p-4 rounded-full shadow-lg hover:bg-blue-600 hover:shadow-xl transition-all z-40"
+                title="Add New Project"
+              >
+                <Plus size={24} />
+              </button>
+
+              {/* Project Modal */}
+              {showModal && <ProjectModal />}
+            </div>
+          </div>
+        );
+      };
+
+      ReactDOM.render(<ProjectScheduler />, document.getElementById("root"));
+    </script>
+  </body>
+</html>
